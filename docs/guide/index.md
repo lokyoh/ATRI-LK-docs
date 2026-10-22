@@ -6,3 +6,7 @@
 - [我是用户](../guide/user.md)
 - [我是群管理](../guide/admin.md)
 - [我是 ATRI 的主人](../guide/master.md)
+
+如果你需要配置智能体的**功能调用开关**或**技能**，请查阅：
+
+- [技能与功能调用配置](../guide/skills.md)

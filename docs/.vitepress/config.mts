@@ -131,6 +131,7 @@ export default defineConfig({
                         { text: '每日发癫', link: '/service/fadian.md' },
                         { text: '舔狗日记', link: '/service/tiangou.md' },
                         { text: '点歌', link: '/service/music.md' },
+                        { text: '跑团', link: '/service/lktrpg.md' },
                     ]
                 }
             ]
@@ -224,7 +225,8 @@ export default defineConfig({
                 items: [
                     { text: '用户指南', link: '/guide/user.md' },
                     { text: '群管理指南', link: '/guide/admin.md' },
-                    { text: '主人指南', link: '/guide/master.md' }
+                    { text: '主人指南', link: '/guide/master.md' },
+                    { text: '技能与功能调用配置', link: '/guide/skills.md' }
                 ]
             }
         ],
@@ -283,6 +285,7 @@ export default defineConfig({
                     { text: '每日发癫', link: '/service/fadian.md' },
                     { text: '舔狗日记', link: '/service/tiangou.md' },
                     { text: '点歌', link: '/service/music.md' },
+                    { text: '跑团', link: '/service/lktrpg.md' },
                 ]
             }
         ],
