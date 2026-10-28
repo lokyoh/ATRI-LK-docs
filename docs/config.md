@@ -174,16 +174,32 @@ siliconflow:
 
 ```json
 {
+    "model_chat": "",
+    "model_tool": "",
+    "model_image": "",
+    "model_tts": "",
+    "model_embedding": "",
     "max_history": 30,
     "max_thinking_times": 20,
+    "proactive_max_per_hour": 3,
+    "proactive_cooldown": 300,
+    "proactive_start_enabled": false,
+    "proactive_start_whitelist": [],
+    "proactive_start_bot": "",
+    "proactive_start_interval": 120,
+    "proactive_start_hour_start": 8,
+    "proactive_start_hour_end": 24,
     "search": {
         "enable": false,
         "provider": "tavily",
         "api_key": ""
     },
     "function_calling_disable": [],
+    "function_plugin_disable": [],
     "skills_disable": [],
-    "skills_embed": []
+    "skills_embed": [],
+    "telemetry_enabled": true,
+    "telemetry_include_content": false
 }
 ```
 
@@ -191,12 +207,47 @@ siliconflow:
 
 其中:
 
+- model_chat 为聊天模型(思考与回复),留空 = 同类型有多个时随机挑一个
+- model_tool 为工具模型(记忆总结、主动回复判断等),留空 = 按默认分配
+- model_image 为图片识别模型,留空 = 按默认分配
+- model_tts 为语音模型(把回复转成语音),留空 = 按默认分配。只有 OneBot 通道会发语音;没配 tts 模型时回复只发文字
+- model_embedding 为向量模型,留空 = 取该类型下注册的第一个
 - max_history 为保留的历史对话数最大值(包含Agent自己发送的消息),默认值30,最小值10。提高此值可使Agent获取更多历史聊天,但也会消耗更多Token
 - max_thinking_times 为允许Agent最高思考次数,默认值20,最小值5。当遇到需要大量思考情况可提高此值
+- proactive_max_per_hour 为每群每小时的**主动发言**上限,默认值3,最小值1。只约束她主动插话,**被 @ 或叫到说话不受此限制**
+- proactive_cooldown 为两次主动发言之间的最小间隔秒数,默认值300。与上一项共同防止连续插话
+- proactive_start_enabled 为是否允许她**主动开口**(不需要有人 @ 或叫她,自己说一句话),默认**关闭**
+- proactive_start_whitelist 为允许主动开口的群号列表,**留空 = 任何群都不会主动开口**。与聊天插件的「主动聊天白名单」是两回事:那个允许她在有人说话时接话,这个允许她在没人说话时开新话题
+- proactive_start_bot 为主动开口时使用的机器人 **self_id(QQ 号)**。机器人在多个账号下运行时必须指定真正在这些群里的实例,否则会发不出去;留空 = 用第一个已连接的 OneBot 实例
+- proactive_start_interval 为同一个群两次主动开口的最小间隔分钟数,默认 120,最小值 10
+- proactive_start_hour_start / proactive_start_hour_end 为允许主动开口的时段(默认 8 点到 24 点)。注意 **02:00-06:00 是她的睡眠时段,即使把范围设成 0-24 也不会在那时开口**
 - search 为搜索配置
-- function_calling_disable 为**被禁用**的功能调用名列表(不在列表内即启用)
+- function_calling_disable 为**被禁用**的功能调用名列表(不在列表内即启用)。`stop_thinking` 与 `send_message` 是核心功能,写进这个列表也会在重载后被自动剔除
+- function_plugin_disable 为**被禁用**的功能插件名列表(不在列表内即启用)。插件被禁用时,其名下技能与功能调用同时失效
 - skills_disable 为**被禁用**的技能名列表(不在列表内即启用)
 - skills_embed 为**内嵌进提示词**的技能名列表,这些技能的正文每轮都会进入提示词,且不可被智能体查询
+- telemetry_enabled 为是否记录行为数据(思考轮数、工具耗时、主动发言判断等),默认开启,数据写在 `data\plugins\agent\telemetry\` 下的 jsonl 文件
+- telemetry_include_content 为行为数据是否**包含消息正文**,默认关闭。开启后记录截断 120 字的片段,涉及聊天隐私,非排查问题不建议开启
+
+模型选择配置:
+
+上面五个 `model_*` 字段在 WebUI 里是**下拉选择**(选项来自 `provider.yml` 里已注册的模型),
+留空表示**按默认分配**。
+
+::: warning model_embedding 必须固定
+向量只在**同一个模型的语义空间内**可比。改用另一个 embedding 模型后,
+已有记忆的向量与新向量不在同一空间,余弦相似度会变成看起来合理的随机数。
+
+当前实现对这种情况是**安全降级**:按 `embedding_model` 标识过滤,
+旧记忆不再参与检索(查不到,而不是查错)。但这也意味着**换模型后旧记忆需要全量重建**
+才能重新被检索到。所以除非必要,不要改动这一项。
+:::
+
+::: tip 写的模型名不存在时
+会在日志里打一条 warning,说明当前实际在用哪个模型,配置本身**不会被静默改掉**。
+例如把 `model_chat` 从 `chat_b` 改成拼错的名字,会继续用 `chat_b` 并告警,
+而不是悄悄退回随机分配。
+:::
 
 search配置:
 
@@ -205,9 +256,9 @@ search配置:
 - api_key 为请求时的密钥
 
 ::: tip 建议用 WebUI 操作
-后三项建议直接在 WebUI 的 `智能体` 页面通过「功能调用」与「技能」标签页操作,而不是手改 JSON。详见 [技能与功能调用配置](./guide/skills.md)。
+`function_calling_disable` / `function_plugin_disable` / `skills_disable` / `skills_embed` 这四个列表建议直接在 WebUI 的 `智能体` 页面通过「功能插件」「功能调用」与「技能」标签页操作,而不是手改 JSON。详见 [技能与功能调用配置](./guide/skills.md)。
 
-若确实要手改,注意这三个列表只记录**例外**(关闭的功能/技能、内嵌的技能),清空即恢复默认(全部功能启用、全部技能启用且不内嵌)。**修改后需重启机器人**。
+若确实要手改,注意这些列表只记录**例外**(关闭的功能插件/功能/技能、内嵌的技能),清空即恢复默认(全部启用、全部技能不内嵌)。**修改后需重启机器人**。
 :::
 
 ::: tip YHN-LK0-024 更新

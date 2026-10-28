@@ -21,7 +21,7 @@ export default defineConfig({
               gap: 8px;
             }
             .VPNavBarTitle .title::after {
-              content: "YHN-LK0-024";
+              content: "0.24.2";
               display: inline-flex;
               align-items: center;
               justify-content: center;
