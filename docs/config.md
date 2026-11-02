@@ -168,6 +168,19 @@ siliconflow:
 
 位置:`data\config\plugins\agent_config.json`
 
+::: warning 手改这个文件不会立即生效
+配置在启动时读进内存,之后 `config.get()` 读的是**内存里的副本**,
+不会自动感知磁盘变化。所以:
+
+| 修改方式 | 是否立即生效 |
+|---|---|
+| WebUI 里保存 | 立即生效 |
+| 手改 JSON 文件 | **不生效**,需重启或执行 `/agent.reload` |
+| 外部脚本 / 编辑器改文件 | **不生效**,同上 |
+
+**建议一律用 WebUI 修改**;非要手改,改完务必执行一次 `/agent.reload`(主人权限)。
+:::
+
 默认配置:
 
 ::: details
