@@ -56,7 +56,7 @@ WebUI 更新接口是 POST `/configure/update`，带鉴权。
 
 执行顺序：
 
-**备份本地改动 → `git fetch --all --tags -f` → 切到目标分支 → `git reset --hard origin/<分支>` → 按需装依赖**
+**备份本地改动（仅已跟踪文件） → `git fetch origin <分支>` → 切到目标分支 → `git reset --hard origin/<分支>` → 按需装依赖**
 
 切分支用 `checkout -B <分支> origin/<分支>`：本地没有该分支时会以远程分支为起点建出来。
 任何一步失败都会退回更新前的**分支与 commit**，不会把仓库留在半路。
@@ -80,17 +80,22 @@ WebUI 更新接口是 POST `/configure/update`，带鉴权。
 
 ### 本地改动会被自动备份
 
-`git reset --hard` 会丢弃未提交的改动。更新前若检测到改动，会先执行
-`git stash push --include-untracked`，并用 `atri-auto-<时间戳>` 作为标记。
-更新完成后的回复里会带上 stash 名称：
+`git reset --hard` 会丢弃**已跟踪文件**上未提交的改动。更新前若检测到这类改动，
+会先执行 `git stash push`，并用 `atri-auto-<时间戳>` 作为标记。更新完成后的回复
+里会带上 stash 名称：
 
 ```text
 更新完成，请手动重新启动
 本地改动已备份到 stash：atri-auto-20261105-054847（需要时用 git stash pop 恢复）
 ```
 
-`config.yml`、`plugins/` 下的本地插件通常在 `.gitignore` 里，stash 不会带走
-它们，不受影响；被保护的是版本库内文件上的本地修改。
+**未跟踪文件不备份，也不需要备份**：`git reset --hard` 只覆盖已跟踪文件，插件
+商店装出来的目录、`data/` 这些不影响。早先的实现会 `--include-untracked`，等于
+把整个目录拷进 `.git`——实测 6000 个文件要 10 秒，目录再大就是几十秒，`/更新`
+的耗时几乎全耗在这上面（现在只需一次 `git status --untracked-files=no`，约 0.1 秒）。
+
+`config.yml`、`plugins/` 下的本地插件通常在 `.gitignore` 里，同样不受影响；
+被保护的是版本库内文件上的本地修改。
 
 ### 成败判定与回滚
 
