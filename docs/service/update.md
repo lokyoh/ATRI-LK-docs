@@ -68,18 +68,15 @@ WebUI 更新接口是 POST `/configure/update`，带鉴权。
 - **没变化**：跳过，不浪费时间
 - **有变化**：执行 `poetry install --no-interaction --no-ansi --no-root --only main`
   （与 Dockerfile 参数一致，只装主依赖）
-- 当前环境找不到 `poetry`：先**自举一份**再装（Docker 运行镜像里没有 poetry，
-  它只在构建阶段用一次）
+- 当前环境找不到 `poetry`：提示需要手动执行 `poetry install`
 - `poetry.lock` 与 `pyproject.toml` 不同步（发布时漏了 `poetry lock`）：
   自动重新生成锁文件后重试一次
 
-依赖一定会装进**正在运行的那个虚拟环境**：容器里 `VIRTUAL_ENV=/app/venv` 直接
-沿用；普通部署若进程本身跑在 venv 里，会显式把 `VIRTUAL_ENV` 指向它，
-避免 poetry 另建一个环境、装完仍 `import` 不到。
-
 **依赖安装失败不会回滚代码。** 代码已更新到位，回滚会把已成功的更新也丢掉；
 此时新版通常仍能运行（缺依赖才会报错），留给使用者判断更稳妥。回复里会明确写出
-补救命令，并且**建议先别重启**——缺依赖就重启多半直接起不来。
+需要手动补装的命令。
+
+> 容器部署不走这条路径——容器里不会执行 `poetry install`，见下一节。
 
 ### 本地改动会被自动备份
 
@@ -107,28 +104,87 @@ WebUI 更新接口是 POST `/configure/update`，带鉴权。
 
 ## Docker 部署
 
-镜像里**没有 poetry**：`Dockerfile` 只在构建阶段用它装依赖，最终镜像只拷贝了
-`/app/venv`。所以容器内更新代码后，`poetry install` 这一步和普通部署不一样：
+容器部署的代码挂在宿主机仓库上（compose 的 `./:/app`），所以容器内 `/更新`
+**改的就是宿主机那份代码**——和普通部署一样，一条指令就能更新，`git pull`
+都不用自己去敲。
 
-1. 找不到 `poetry` → 在 `data/tools/poetry` 建一个**独立**虚拟环境，把
-   `poetry==2.3.2` 装进去（版本与 Dockerfile 的 `POETRY_VERSION` 一致）；
-2. 用它执行 `poetry install --only main`，装进正在运行的 `/app/venv`。
+真正不同的是依赖与重启。
 
-放在 `data/` 下面是因为 docker-compose 把 `data/` 挂了卷：容器重建后不必重新
-下载 poetry。也刻意**不装进应用自己的虚拟环境**——poetry 的依赖会把 requests、
-urllib3 这类共享包抬到别的版本，正好砸在运行中的应用身上。
+### 依赖不由插件安装
 
-更新完成后的提示会带上容器内的重启方式：
+容器里的依赖装在镜像的 `/opt/atri-venv` 里，更新后锁文件变了就得重装。这件事交给启动脚本
+`scripts/docker_entrypoint.py`（属于「启动的一部分」，不是运行期的临时修补）。
+
+所以 `/更新` 在容器里**只更新代码**，回复长这样：
 
 ```text
-更新完成，请手动重新启动（容器内用 docker compose restart）
+更新完成，请手动重启（发送 /重启 即可）
+容器部署：依赖会在下次启动时按 poetry.lock 自动对齐
 ```
 
-若依赖最终没装上，提示会改成「先别重启」，并给出正规做法：
+### 重启仍然手动，但一步到位
 
-```bash
-docker compose build && docker compose up -d
-```
+`/重启` 会通过 `ATRI_ENTRYPOINT=/opt/atri/docker_entrypoint.py` 重新拉起进程，
+于是「对齐依赖」和「重启」是同一步——不需要再敲任何 docker 命令，也不会出现
+「代码新、依赖旧」的中间态。想从宿主机重启也一样：`docker compose restart`。
 
-> 运行时装上的依赖只存在于容器可写层。想让它成为镜像的一部分（`docker compose up`
-> 重建容器后仍在），就在宿主机重新构建镜像；这也是容器部署更新版本最干净的方式。
+> 更新插件不会自己 exec 重启：重启是有感的操作，时机该由你决定。
+
+容器里没有启动脚本（例如用了旧镜像）时，`/更新` 会拒绝并提示去宿主机操作——
+没人对齐依赖的更新只会留下半吊子状态。
+
+### 只有一个挂载，没有任何命名卷
+
+`docker-compose.yml` 只把宿主机仓库挂进来：
+
+| 位置 | 内容 |
+|---|---|
+| `./:/app`（唯一挂载） | 代码与数据（`data/`、`plugins/`、`config.yml` 都在仓库里），容器内更新直接落到宿主机 |
+| `/opt/atri-venv`（镜像内） | Python 依赖 |
+| `/opt/ms-playwright`（镜像内） | Playwright 浏览器 |
+| `/opt/poetry-tool`、`/opt/atri`（镜像内） | 对齐依赖用的 poetry、启动脚本 |
+
+依赖与浏览器刻意放在 `/opt`：`/app` 被宿主机仓库整个挂载，放在 `/app` 里要么被
+遮住，要么反过来把虚拟环境写进宿主机仓库。
+
+不用卷的好处是省心：不用管卷的生命周期、也不会有「旧卷残留导致环境不对」。容器
+重建时依赖回到镜像里的状态，启动脚本会立刻把它和挂载进来的锁文件对齐——见下节。
+
+### 启动时对齐依赖
+
+启动脚本 `scripts/docker_entrypoint.py` 做三件事：
+
+1. 计算 `pyproject.toml` + `poetry.lock` 的指纹（混入 poetry 版本）；
+2. 和虚拟环境里的 `.atri-deps.hash` 比对 — 一致就直接启动，什么都不做；
+3. 不一致才执行 `poetry install --only main`（用镜像里预装的
+   `/opt/poetry-tool`，运行期不需要联网下 poetry），成功后写回指纹。
+
+这条路径同时也是「容器重建后自愈」的机制：镜像里的指纹对应构建时的锁文件，重建
+后若挂载进来的锁文件更新，启动时自动补装新依赖，不需要重建镜像。
+
+> 依赖装失败时会打印排查建议并继续启动（可能因缺包报错），日志里能直接看到
+> 原因。临时跳过对齐可用 `ATRI_SKIP_DEP_SYNC=1`。
+
+### 镜像只是运行环境
+
+镜像里只有「跑起来需要的东西」，没有任何业务代码：
+
+| 在镜像里（运行环境） | 在挂载目录里（内容） |
+|---|---|
+| Python 依赖（`/opt/atri-venv`） | 代码仓库（`/app`） |
+| Playwright 浏览器（`/opt/ms-playwright`） | `data/`、`plugins/`、`config.yml` |
+| 启动脚本（`/opt/atri`） | |
+| poetry 工具（`/opt/poetry-tool`） | |
+
+因此**容器非必要不用重建**：
+
+| 变化 | 要做什么 |
+|---|---|
+| 代码更新 | `/更新`，然后 `/重启`——不用碰 docker |
+| 依赖变化（`pyproject.toml` / `poetry.lock`） | 同上：`/重启` 时启动脚本自动补齐 |
+| 系统包、Python 版本、Playwright、启动脚本、poetry 版本 | `docker compose build` 重建一次 |
+
+一句话：容器管「环境」，挂载目录管「内容」；内容怎么变都不用重建容器。
+
+> 没挂代码目录时，启动脚本会直接报「本镜像只包含运行环境，请在 /app 挂载代码仓库」，
+> 不会跑到一半才 import 失败。
