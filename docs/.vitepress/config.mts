@@ -21,7 +21,7 @@ export default defineConfig({
               gap: 8px;
             }
             .VPNavBarTitle .title::after {
-              content: "0.24.2";
+              content: "0.25.0";
               display: inline-flex;
               align-items: center;
               justify-content: center;
@@ -73,6 +73,7 @@ export default defineConfig({
                 { text: '用户指南', link: '/guide/user.md' },
                 { text: '群管理指南', link: '/guide/admin.md' },
                 { text: '主人指南', link: '/guide/master.md' },
+                { text: '从 0.24 升级到 0.25', link: '/guide/migrate-025.md' },
             ]
         },
         {
@@ -101,6 +102,9 @@ export default defineConfig({
                         { text: '广播', link: '/service/broadcast.md' },
                         { text: '反馈', link: '/service/repo.md' },
                         { text: '状态', link: '/service/status.md' },
+                        { text: '备份', link: '/service/backup.md' },
+                        { text: '调度管理', link: '/service/scheduler_admin.md' },
+                        { text: '年终总结', link: '/service/year_summary.md' },
                         { text: '群管', link: '/service/lkbot-admin.md' },
                         { text: '主人', link: '/service/lkbot-master.md' },
                         { text: '更新', link: '/service/update.md' },
@@ -131,7 +135,6 @@ export default defineConfig({
                         { text: '每日发癫', link: '/service/fadian.md' },
                         { text: '舔狗日记', link: '/service/tiangou.md' },
                         { text: '点歌', link: '/service/music.md' },
-                        { text: '跑团', link: '/service/lktrpg.md' },
                     ]
                 }
             ]
@@ -226,7 +229,8 @@ export default defineConfig({
                     { text: '用户指南', link: '/guide/user.md' },
                     { text: '群管理指南', link: '/guide/admin.md' },
                     { text: '主人指南', link: '/guide/master.md' },
-                    { text: '技能与功能调用配置', link: '/guide/skills.md' }
+                    { text: '技能与功能调用配置', link: '/guide/skills.md' },
+                    { text: '从 0.24 升级到 0.25', link: '/guide/migrate-025.md' }
                 ]
             }
         ],
@@ -255,6 +259,9 @@ export default defineConfig({
                     { text: '广播', link: '/service/broadcast.md' },
                     { text: '反馈', link: '/service/repo.md' },
                     { text: '状态', link: '/service/status.md' },
+                    { text: '备份', link: '/service/backup.md' },
+                    { text: '调度管理', link: '/service/scheduler_admin.md' },
+                    { text: '年终总结', link: '/service/year_summary.md' },
                     { text: '群管', link: '/service/lkbot-admin.md' },
                     { text: '主人', link: '/service/lkbot-master.md' },
                     { text: '更新', link: '/service/update.md' },
@@ -285,7 +292,6 @@ export default defineConfig({
                     { text: '每日发癫', link: '/service/fadian.md' },
                     { text: '舔狗日记', link: '/service/tiangou.md' },
                     { text: '点歌', link: '/service/music.md' },
-                    { text: '跑团', link: '/service/lktrpg.md' },
                 ]
             }
         ],

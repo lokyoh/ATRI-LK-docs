@@ -23,4 +23,18 @@
 
 文档只列举了可通过命令触发的对应服务帮助，以最大化阅读效率。
 
+内置插件服务的入口索引：
+
+| 服务 | 说明 |
+| --- | --- |
+| [用户](./lkbot.md) / [群管](./lkbot-admin.md) / [主人](./lkbot-master.md) | 账号绑定、背包、商店与权限 |
+| [聊天](./lkchat.md) / [智能体](./agent.md) | 对话入口与智能体底层能力 |
+| [农场](./lkfarm.md) / [钓鱼](./lkfishing.md) / [宠物](./lkpet.md) | 三种养成玩法 |
+| [运势](./fortune.md) / [签到](./signin.md) / [投喂](./feed.md) | 每日玩法 |
+| [备份](./backup.md) / [调度管理](./scheduler_admin.md) / [年终总结](./year_summary.md) | 运维与统计 |
+| [管理](./manage.md) / [状态](./status.md) / [帮助](./help.md) | 服务控制、运行检查与帮助页 |
+| [更新](./update.md) / [重启](./restart.md) / [插件商店](./plugin_store.md) | 自更新、重启与插件管理 |
+
+各页的命令与规则以对应页面为准。
+
 被动触发的功能，例如 [kimo](./kimo.md) 中的文爱，触发方式为被动检测，详细请通过服务 [帮助](./help.md) 查阅。

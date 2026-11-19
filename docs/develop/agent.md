@@ -58,17 +58,46 @@ ATRI/system/agent/
 
 ### LLM 模型类型
 
-模型类型由 `ModelType` 枚举定义，当前包含：
+一个模型只按**能力**分类，`ModelType` 只有五个值：
 
-- `CHAT`：通用聊天模型
-- `IMAGE`：图像处理模型
-- `WORK`：工作模型
-- `TOOL`：工具调用/函数调用模型
-- `EMBEDDING`：向量嵌入模型
-- `TTS`：语音合成模型
-- `SYSTEMONE`：SystemOne 相关模型
+- `general`：通用文本模型（思考、聊天、判断、记忆、画像、日程、着装、家、总结都从它里面选）
+- `image`：图片理解
+- `tts`：语音合成
+- `embedding`：向量
+- `sys1`：SystemOne
 
-`provider.yml` 的 `type` 支持写列表，一次性把同一个模型注册成多种类型。未配置 `type` 的模型会被跳过。
+真正的「用途细分」不在类型上，而在**使用点**上（见下）。`provider.yml` 的 `type` 支持写列表，一次性把同一个模型注册成多种能力；未配置 `type` 的模型会被跳过，写了不认识的名字会打一条「暂不支持」warning。
+
+### 使用点（`SLOT_SPECS`）
+
+`SLOT_SPECS` 声明十二个使用点，每个使用点自带 `config_field` 与可选能力列表：
+
+| 使用点 | 配置字段 | 可用能力 |
+|---|---|---|
+| `think` | `model_think` | general |
+| `chat` | `model_chat` | general |
+| `judge` | `model_judge` | general |
+| `memory` | `model_memory` | general |
+| `profile` | `model_profile` | general |
+| `schedule` | `model_schedule` | general |
+| `outfit` | `model_outfit` | general |
+| `home` | `model_home` | general |
+| `summary` | `model_summary` | general |
+| `vision` | `model_image` | image, general |
+| `embedding` | `model_embedding` | embedding |
+| `tts` | `model_tts` | tts |
+
+模型选型是**确定性**的：用了 `set_preferred(slot, name)` 就固定用它，没指定就按注册顺序取该能力下的第一个。不再随机打散——随机会让同一段对话在两次调用间换模型，缓存标识也会跟着变。
+
+### 缓存标识
+
+`cache_identity()` 生成 `atri-{设备标识}-{调用方标识}`：
+
+- 设备标识来自 `AgentConfig.device_id`，首次自动生成并落盘（英文数字，最多 8 字符）；
+- 调用方标识由调用处自己填 `app_id`，没填就不发；
+- 两者任一缺失或含非法字符时整段丢弃，不发送。
+
+供应商可以定死某个缓存字段（`ProviderSpec.cache_field`），此时用户不可改。
 
 ### LLMManager
 
@@ -76,10 +105,11 @@ ATRI/system/agent/
 
 - 注册模型：`register_model()`
 - 获取模型：`get_model()` / `get_models()`
-- 按类型调用：`call_model_by_type()`
+- 按能力调用：`call_model_by_type()`
+- 按使用点调用：`require(slot)` / `call_agent(slot, ...)`（Agent 专用入口，槽位见上表）
 - 按名称调用：`call_model()`
 
-如果目标模型不存在，或没有注册该类型，将抛出 `ModelRequestError` / `NO_MODEL_ERR`。在调用失败时通常需要捕获该异常。
+如果目标模型不存在，或该使用点没有可用模型，将抛出 `AgentModelMissingError` / `ModelRequestError`。前者是**配置问题**，入口应转成用户可见的提示，而不是当成请求失败重试。
 
 `call_model()` 返回的 `LLMResponse` 会由管理器**回填实际应答的模型名**（`resp.model`），
 多模型轮询时调用方能据此按正确模型换算计费。计费模型是 `llm.provider.ModelPricing`
@@ -141,17 +171,38 @@ cost = pricing.calculate_cost(prompt_tokens=1200, output_tokens=300, cache_hit_t
 ```python
 class AgentConfig(PluginConfig):
     # ---- 模型选择（最常改）----
+    model_think = Field(str, "", "思考模型", required=True)
     model_chat = Field(str, "", "聊天模型")
-    model_tool = Field(str, "", "工具模型")
+    model_judge = Field(str, "", "判断模型")
+    model_memory = Field(str, "", "记忆模型")
+    model_profile = Field(str, "", "画像模型")
+    model_schedule = Field(str, "", "日程模型")
+    model_outfit = Field(str, "", "着装模型")
+    model_home = Field(str, "", "家模型")
+    model_summary = Field(str, "", "总结模型")
     model_image = Field(str, "", "图片模型")
-    model_tts = Field(str, "", "语音模型")
     model_embedding = Field(str, "", "向量模型")
+    model_tts = Field(str, "", "语音模型")
     # ---- 上下文与思考 ----
     max_history = Field(int, 30, ...)
     max_thinking_times = Field(int, 20, ...)
+    max_side_effects_per_turn = Field(int, 5, ...)
+    skill_prompt_budget = Field(int, 10000, ...)
+    tts_enabled = Field(bool, True, ...)
+    tts_max_chars = Field(int, 60, ...)
+    outfit_night_hour = Field(int, 20, ...)
+    schedule_summary_budget = Field(int, 800, ...)
+    reply_max_chars = Field(int, 300, ...)
+    reply_inter_message_delay = Field(float, 0.4, ...)
+    chat_parallel_render = Field(bool, False, ...)
+    max_parallel_render = Field(int, 2, ...)
+    agent_chat_whitelist = Field(list, [], ...)
+    memory_prefetch_enabled = Field(bool, False, ...)
     # ---- 主动行为 ----
     proactive_max_per_hour = Field(int, 3, "主动发言上限", ..., min=1)
     proactive_cooldown = Field(int, 300, "主动发言冷却", ..., min=0)
+    proactive_start_enabled = Field(bool, False, ...)
+    proactive_start = Field(dict, {}, "主动开口（按群）", ...)
     # ---- 联网搜索 ----
     search = Field(
         dict,
@@ -167,20 +218,29 @@ class AgentConfig(PluginConfig):
     function_plugin_disable = Field(list, [], "禁用的功能插件", ..., item_type=str)
     skills_disable = Field(list, [], "禁用的技能", ..., item_type=str)
     skills_embed = Field(list, [], "内嵌提示词的技能", ..., item_type=str)
+    # ---- 三级权限（只记例外）----
+    permission = Field(dict, {}, "权限覆盖", ...)
+    permission_users = Field(dict, {}, "个人权限覆盖", ...)
     # ---- 行为数据收集 ----
-    telemetry_enabled = Field(bool, True, "行为数据收集")
+    telemetry_enabled = Field(bool, False, "行为数据收集")
     telemetry_include_content = Field(bool, False, "数据收集包含正文")
+    # ---- 高级 ----
+    device_id = Field(str, "", "设备标识")
 ```
+
+字段被 `Section` 分成「模型选择 / 上下文与思考 / 主动行为 / 联网搜索 / 能力开关 / 三级权限 / 行为数据收集 / 高级」八块，`describe()` 会额外导出 `sections`（key / label / description / keys），`fields` 仍是平铺列表，老调用方不受影响。
 
 含义：
 
-- `model_chat` / `model_tool` / `model_image` / `model_tts` / `model_embedding`：**指定某类型使用哪个模型**（填注册名）。留空 = 按默认分配。这些字段带 `options_provider`，导出 schema 时会列出该类型下已注册的模型，前端因此渲染成下拉框而非输入框
+- 十二个 `model_*`：**指定某个使用点用哪个模型**（填注册名）。留空 = 按默认分配。这些字段带 `options_provider`，导出 schema 时会列出该使用点可用的模型，前端因此渲染成下拉框而非输入框
+- `model_think` 带 `required=True`：缺失时智能体无法思考，入口应直接拒绝并告警
 - `max_history`：最大历史消息数（默认30），控制上下文窗口大小
 - `max_thinking_times`：Agent 的最大思考轮数（默认20）
+- `max_side_effects_per_turn`：单轮副作用上限（默认5），防止模型一轮刷屏
 - `proactive_max_per_hour` / `proactive_cooldown`：主动发言的**硬限流**（每小时上限、最小间隔）。只约束主动插话，被 @ 或被叫到不受限
 - `search.enable` / `search.provider` / `search.api_key`：联网搜索能力配置
-- `function_calling_disable` / `function_plugin_disable` / `skills_disable` / `skills_embed`：四个**"只记例外"**的列表，见下文开关说明。`function_calling_disable` 里写核心功能（`stop_thinking` / `send_message`）无效，注册时会被剔除
-- `telemetry_enabled` / `telemetry_include_content`：行为数据收集开关。数据写在 `data/plugins/agent/telemetry/` 下的按天 jsonl（七类事件：`turn` / `tool` / `judge` / `initiative` / `feel` / `memory` / `decay`），单文件 1MB 滚动、保留 14 天。默认**不记消息正文**，`telemetry_include_content` 打开后才写 120 字片段
+- `function_calling_disable` / `function_plugin_disable` / `skills_disable` / `skills_embed`：四个**"只记例外"**的列表，见下文开关说明。`function_calling_disable` 里写核心功能（`say`）无效，注册时会被剔除
+- `telemetry_enabled` / `telemetry_include_content`：行为数据收集开关。数据写在 `data/plugins/agent/telemetry/` 下的按天 jsonl（`turn` / `tool` / `judge` / `initiative` / `feel` / `memory` / `chat_render` / `outbox` / `life` 等事件），单文件 1MB 滚动、保留 14 天。默认**不记消息正文**，`telemetry_include_content` 打开后才写 120 字片段
 
 ### 动态选项（options_provider）
 
@@ -190,16 +250,16 @@ class AgentConfig(PluginConfig):
 - 回调抛异常时该字段退化为普通输入框并打 warning，**不会**连带整个配置页报错；
 - 前端只判断 `field.options?.length`，所以后端填了选项就自动变成下拉框，前端无需改动。
 
-### 模型类型与选择优先级
+### 模型选型顺序
 
-`call_model_by_type()` 的选择顺序（`llm/model.py`）：
+`require(slot)` / `call_agent(slot, ...)` 的选择顺序（`llm/model.py`）：
 
-1. **配置指定**（`set_preferred`）：固定用它，失败才按序转移；
-2. **确定性类型**（`DETERMINISTIC_TYPES`，目前只有 `embedding`）：按注册顺序取第一个。
-   这是「没配就等于固定」的兜底——向量必须始终落在同一语义空间；
-3. 其余类型：随机打散做负载均衡。
+1. **配置指定**（`set_preferred`）：固定用它；指定了但模型不存在或能力不符时，配置层告警并继续按默认选；
+2. 没指定：按该使用点声明的**能力列表**与注册顺序取第一个（例如 `vision` 先找图片模型，没有才用通用模型）。
 
-`embedding` 之所以不能随机：换模型后新旧向量来自不同语义空间，余弦相似度会变成
+选型是**确定**的，不再随机打散——随机会让同一段对话在两次调用间换模型，缓存标识也跟着变。
+
+`embedding` 尤其不能换：换模型后新旧向量来自不同语义空间，余弦相似度会变成
 **看起来合理的随机数**，而且不报错。记忆写入时会把 `embedding_model` 记进 metadata，
 检索时按它过滤——换过模型的旧记忆会**检索不到**（安全降级），需要全量重建才能恢复。
 
@@ -282,7 +342,7 @@ default_provider = LLMProvider(
             name="siliconflow/DeepSeek-V4-Flash",
             model="deepseek-ai/DeepSeek-V4-Flash",
             temperature=0.7,
-            type="chat",
+            type="general",
         ),
     ],
 )
@@ -320,13 +380,14 @@ Agent 支持多种功能调用，包括：
 
 - **网络搜索**：搜索实时信息
 - **图片识别**：识别图片内容
-- **日程管理**：管理亚托莉的日程安排
+- **生活**：`plan` 日程、`wear` 着装、`home` 家、`where` 位置、`go` 前往
 - **表情发送**：发送亚托莉表情包
+- **说话**：`say` / `say_exact`
 - **词语解释**：解释特定词语或概念
 - **服务查询**：查询可用的服务列表
 - **目录查询**：查询项目目录结构
 - **文件读取**：读取指定文件内容
-- **技能查询**：`list_skills` / `get_skill_content`，列出并读取技能正文
+- **技能查询**：`skills` / `skill`，列出并读取技能正文
 
 ### 功能调用开发指南
 
@@ -377,8 +438,8 @@ FunctionCallingManager.register(MyFunctionCalling)
 
 | 钩子 | 判定维度 | 典型用途 |
 | --- | --- | --- |
-| `can_enable() -> EnableCheck` | ① 当前环境/配置是否支持（与对话人无关） | 缺 TOOL 模型、未配置搜索密钥、需要 EMBEDDING 模型 |
-| `is_available_for(sender, user_id) -> bool` | ② 当前对话人是否可用 | 只支持 OneBot 适配器、只对特定用户开放 |
+| `can_enable() -> EnableCheck` | ① 当前环境/配置是否支持（与对话人无关） | 缺通用模型、未配置搜索密钥、需要向量模型 |
+| `is_available_for(sender, user_id) -> bool` | ② 当前对话人是否可用 | 只支持能发图片的通道、只对特定用户开放 |
 
 ```python
 class SearchFunctionCalling(FunctionCalling):
@@ -395,13 +456,13 @@ class SearchFunctionCalling(FunctionCalling):
 ```
 
 ```python
-class SendFaceFunctionCalling(FunctionCalling):
-    function_name = "send_face"
+class FaceFunctionCalling(FunctionCalling):
+    function_name = "face"
     description = "发送表情"
 
     @classmethod
     def is_available_for(cls, sender, user_id: str) -> bool:
-        return isinstance(sender, OneBotChatSender)
+        return bool(sender and sender.can_send_image())
 ```
 
 约定：
@@ -428,12 +489,13 @@ name ∉ config.get("function_calling_disable")   # ③ 手动开关（默认启
 
 #### 4. 核心功能（`essential`）：③ 之外的例外
 
-`stop_thinking` 与 `send_message` 是"话说完 / 收尾"这两步，关掉就会让一轮思考既发不出消息也停不下来，因此声明为**核心功能**：
+`say` 是"把话送出去"这一步，关掉会让一轮思考什么都发不出，因此声明为**核心功能**：
 
 ```python
-class SendMessageFunctionCalling(FunctionCalling):
-    function_name = "send_message"
-    essential = True   # 核心功能：手动开关恒为开，不能被关闭
+class SayFunctionCalling(FunctionCalling):
+    function_name = "say"
+    aliases = ("send_message",)   # 旧名保留一个 minor 版本
+    essential = True              # 核心功能：手动开关恒为开，不能被关闭
 ```
 
 `essential = True` 的影响：
@@ -444,7 +506,7 @@ class SendMessageFunctionCalling(FunctionCalling):
 - WebAPI 的 `get_function_callings` 多返回一个 `always_enabled`，WebUI 据此把开关置灰并打「核心」标签；`set_function_calling` 对核心功能返回 `400`，`set_settings` 会剔除核心功能名并回一条 warning；
 - `is_essential(name)` 是唯一判定入口，未注册/未声明的功能一律返回 `False`，第三方子类不受影响。
 
-只在这两个动作上标注 `essential`。`send_md_message`、`send_face` 这类"可选的表达方式"仍应保持可关闭。
+只在这一个动作上标注 `essential`。`md`、`face`、`say_exact` 这类"可选的表达方式"仍应保持可关闭。
 
 ::: tip 手动开关的状态位置
 `function_calling_disable` 只记录**被关掉的**名字，默认全开。这个列表按 `function_name` 记录，与代码实现无关，所以：
@@ -491,17 +553,16 @@ split_response(text) -> (正文, 调用列表, 待回填的问题)
 
 文件格式：
 
-```markdown
+```yaml
 ---
 description: 一句话说明这个技能讲什么
+when_to_use: 什么时候该读这篇（进索引，帮助模型判断要不要展开）
+tags: [玩法, 宠物]
+priority: 50
 ---
-
-# 正文标题
-
-正文内容（Markdown）
 ```
 
-`description` 缺失时从正文首个非标题行截断回退。
+正文里用 `##` / `###` 分节，`skill` 可以按章节名只读一段。`description` 缺失时从正文首个非标题行截断回退；`when_to_use` / `tags` / `priority` 都可省略（`priority` 越大越靠前，内置玩法类通常 50）。
 
 ### 两个独立开关
 
@@ -514,12 +575,12 @@ description: 一句话说明这个技能讲什么
 
 ```text
 enabled=false                  → 提示词 ❌  Agent 可查 ❌
-enabled=true, embedded=false   → 提示词 ❌  Agent 可查 ✅（通过 list_skills 发现）
-enabled=true, embedded=true    → 提示词 ✅（#你的技能 段）  Agent 可查 ❌
+enabled=true, embedded=false   → 提示词 ✅（技能目录）  Agent 可查 ✅
+enabled=true, embedded=true    → 提示词 ✅（正文）      Agent 可查 ❌
 ```
 
-::: tip 为什么要有内嵌
-提示词里**不列出**可用技能的清单，是为了省 Token——Agent 通过 `list_skills` 功能按需发现技能。但有些内容（如"必须遵守的格式规范"）需要每轮强制生效，这类短内容用 `embedded`。因此内嵌适合**短小**的强制规范类内容，过长会直接膨胀每轮提示词（WebUI 列有"正文字数"供参考）。
+::: tip 为什么要区分
+技能**目录**（名字 + 描述 + 何时该读）会直接进提示词，正文不进去——这样模型知道有哪些技能、能判断要不要展开，又不必为每篇长文付 token。`embedded` 则连正文一起塞进去，只适合**短小**的强制规范类内容，过长会直接膨胀每轮提示词（WebUI 列有"正文字数"供参考）。
 :::
 
 ### 对外 API
@@ -543,9 +604,10 @@ skill_manager.set_embedded("farm", True)
 
 ### 使用技能的成员
 
-- `thinking.get_prompt()` 在 `#你的技能` 段注入内嵌正文。
-- `list_skills` / `get_skill_content` 两个功能调用负责 Agent 侧的按需查询。
-- `list_skills` 被手动关闭时，Agent 将无法得知任何非内嵌技能，WebUI 的"功能调用"页会给出提示。
+- `thinking.get_prompt()` 注入技能目录（名字 + `description` + `when_to_use`），以及内嵌技能的正文。
+- `skills` / `skill` 两个功能调用负责 Agent 侧的按需查询；`skill` 支持按章节名或偏移读取。
+- `skills` 被手动关闭时，Agent 将无法得知任何非内嵌技能，WebUI 的"功能调用"页会给出提示。
+- 技能目录 + 正文的总量受 `skill_prompt_budget` 约束，超了先保目录、再截断内嵌正文。
 
 ## 功能插件（FunctionPlugin）
 

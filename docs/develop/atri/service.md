@@ -114,6 +114,71 @@ if type_ is self.ServiceType.CLOSED:
 
 说明关闭型服务不能正常注册。
 
+#### 2.2.1 每个类型从哪来、用在哪
+
+| 用途 | 取的是什么 | 备注 |
+|---|---|---|
+| 服务元信息 `ServiceInfo.type` | `ServiceType.value`（展示名，如 `系统服务`） | 原样存进 `data/config/<服务名>.json` |
+| WebUI 数量字典的键 | `ServiceType.key`（枚举名小写，如 `system`） | `@property` 自动生成，不用手写 |
+| 插件商店的兼容校验 | `value` / `name` / `key` 三者任一都认 | `plugin_store/compat.py` 的 `normalize_type()` |
+| 帮助页的分栏 | 遍历 `ServiceType` | 定义顺序即显示顺序 |
+| WebAPI `/plugin/get_plugin_types` | 遍历 `ServiceType` | 前端据此动态生成标签页 |
+
+用已有类型很简单：`Service("服务名", "说明", "1.0.0", Service.ServiceType.GAME)`，或者链式 `.set_type(...)`。想在插件侧新增类型，用 `Service.ServiceType.register(...)`，见下一节。
+
+#### 2.2.2 新增一个服务类型
+
+`Service.ServiceType.register(name, label)` 是给**外部插件**用的入口：就地追加一个成员，不替换枚举本身。
+
+```python
+from ATRI.service import Service
+
+Service.ServiceType.register("MYTYPE", "我的服务")
+
+plugin = Service("我的插件", "演示自定义服务类型", "1.0.0", Service.ServiceType.MYTYPE)
+```
+
+- `name` 是成员名（英文数字，大小写不敏感，会统一成大写），`key` 即它的小写——WebUI 的数量字典与类型列表都用这个键
+- `label` 是展示名，会写进 `data/config/<服务名>.json` 与商店 meta 的 `type`
+- 调用放在插件模块**顶层**，在 `Service(...)` 之前
+
+**为什么是就地追加而不是替换枚举**：`Service.__init__` 用 `type_ is self.ServiceType.CLOSED` 判断关闭型。替换整个枚举后旧枚举的 `CLOSED` 不再是同一对象，这道检查就会失效（旧引用能绕过它注册成功）。`register()` 保留原有成员对象，恒等关系不变。
+
+**重复调用是幂等的**：同名同展示名直接返回已有成员，插件重载不会报错。以下情况抛 `ServiceRegisterError`：
+
+| 情况 | 原因 |
+|---|---|
+| 名字为空 / 含非 ASCII 字母数字下划线 | 成员名要能被 `ServiceType.NAME` 访问 |
+| 展示名为空 | 帮助页与配置里会留一个空白分类 |
+| 同名但展示名不同 | 覆盖会悄悄改掉已有类型的行为，必须显式处理 |
+| 展示名与已有成员重复 | Enum 把重复 `value` 当成别名，新类型会直接消失 |
+
+**注册之后自动跟随的部分**（`tests/core/test_service_types.py` 里有回归）：
+
+| 消费者 | 结果 |
+|---|---|
+| `ServiceTools.get_typed_service_dict()` | 自动多出该展示名对应的键 |
+| 帮助页 `Helper.get_typed_services()` / `get_text_list()` | 自动初始化分栏并归档 |
+| WebAPI `/plugin/get_plugin_count`、`/plugin/get_plugin_types` | 遍历枚举生成，自动多一项（`CLOSED` 照旧跳过） |
+| `plugin_store/compat.py` 的 `normalize_type()` / `known_types()` | 展示名、枚举名、`key` 三种写法都认 |
+| WebUI 插件页标签 | 走接口数据，自动多一栏 |
+
+**两个边界**：
+
+- 只影响**本进程**：枚举是运行期状态，重启后插件需要重新注册；`data/config/<服务名>.json` 里存的是展示名字符串，重新注册后能解回来，漏注册则那个服务在帮助页会掉进「已关闭的服务」栏
+- 新增类型不需要改 `res/default_config.yml`，也不需要升 `ConfigVersion`——它不涉及 `config.yml`
+
+**前端有两处写死的清单，不改也不会坏**：
+
+| 位置 | 作用 | 不改的后果 |
+|---|---|---|
+| `PluginManagePage.vue` 的 `FALLBACK_SERVICE_TYPES` | `/get_plugin_types` 请求失败时的兜底列表 | 正常运行时用接口数据；只有接口失败才少这一栏 |
+| `StoreTemplate.vue` 的 `typeMap` | 商店卡片的标签配色 | 新类型回落成 `info`（灰蓝色），只是不好看 |
+
+想让新类型有自己的颜色，在 `typeMap` 里补一行即可。
+
+> 新增类型不需要改 `res/default_config.yml`，也不需要升 `ConfigVersion`——它不涉及 `config.yml`。
+
 ---
 
 ## 3. `Service` 的常用配置方法

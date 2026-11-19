@@ -13,7 +13,7 @@
 ```` python
 from ATRI.service import Service
 
-service_name = Service("服务名").document("服务介绍").set_type(Service.ServiceType.TYPENAME).version('1.0.0')
+service_name = Service("服务名").document("服务介绍").set_type(Service.ServiceType.OTHER).version('1.0.0')
 ````
 
 或者：
@@ -22,15 +22,29 @@ service_name = Service("服务名").document("服务介绍").set_type(Service.Se
 from ATRI.service import Service
 
 service_name = Service(
-    "服务名"
-    "服务介绍"
-    '1.0.0'
-    Service.ServiceType.TYPENAME
+    "服务名",
+    "服务介绍",
+    '1.0.0',
+    Service.ServiceType.OTHER,
 )
 ````
 
-> `Service.ServiceType.TYPENAME`中的`TYPENAME`并不存在,请自行改为自己想要的类型。  
-> 服务的更多属性值请参考[服务属性](../develop/atri.md)
+> `TYPENAME` 这种占位符并不存在，只能填**已有的**枚举成员。可选值：
+>
+> | 成员 | 展示名 |
+> |---|---|
+> | `SYSTEM` | 系统服务 |
+> | `LKPLUGIN` | LK扩展服务 |
+> | `FUNCTION` | 功能性服务 |
+> | `ENTERTAINMENT` | 娱乐服务 |
+> | `GAME` | 游戏服务 |
+> | `SUBSCRIBE` | 订阅服务 |
+> | `OTHER` | 其他服务（默认） |
+> | `HIDDEN` | 隐藏服务（不出现在帮助页） |
+>
+> `CLOSED`（已关闭的服务）是展示态，**不能用来注册**，传进去会抛 `ServiceRegisterError`。
+>
+> 想在插件侧新增一个类型，用 `Service.ServiceType.register("MYTYPE", "我的服务")`，见 [service 模块 · 新增一个服务类型](./atri/service.md#_2-2-2-新增一个服务类型)。
 
 ### 2. 为服务添加功能
 
