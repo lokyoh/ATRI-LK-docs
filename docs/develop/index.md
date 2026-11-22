@@ -125,8 +125,9 @@ config.set("max_count", 200)
 ```` python
 # 原来的服务
 service = Service("服务名").document("服务介绍").set_other_attribute(args,)
-# 新的服务
-service = Service("服务名").document("服务介绍").set_type(Service.ServiceType.TYPENAME).version('1.0.0').set_other_attribute(args,)
+
+# 新的服务：set_type 必须填上文表格中已有的枚举成员
+service = Service("服务名").document("服务介绍").set_type(Service.ServiceType.OTHER).version('1.0.0').set_other_attribute(args,)
 ````
 
 ## 从其他nonebot插件移植

@@ -73,6 +73,7 @@ export default defineConfig({
                 { text: '用户指南', link: '/guide/user.md' },
                 { text: '群管理指南', link: '/guide/admin.md' },
                 { text: '主人指南', link: '/guide/master.md' },
+                { text: '技能与功能调用配置', link: '/guide/skills.md' },
                 { text: '从 0.24 升级到 0.25', link: '/guide/migrate-025.md' },
             ]
         },
@@ -231,6 +232,14 @@ export default defineConfig({
                     { text: '主人指南', link: '/guide/master.md' },
                     { text: '技能与功能调用配置', link: '/guide/skills.md' },
                     { text: '从 0.24 升级到 0.25', link: '/guide/migrate-025.md' }
+                ]
+            }
+        ],
+        '/config.md': [
+            {
+                text: '设置',
+                items: [
+                    { text: 'ATRI 配置', link: '/config.md' }
                 ]
             }
         ],
