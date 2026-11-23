@@ -63,6 +63,8 @@ export default defineConfig({
                 { text: '准备工作', link: '/quick_start/preparation.md' },
                 { text: '环境初始化', link: '/quick_start/env_setup.md' },
                 { text: '启动', link: '/quick_start/run.md' },
+                { text: 'Docker 部署', link: '/quick_start/docker.md' },
+                { text: '接入 QQ 平台', link: '/quick_start/connect.md' },
                 { text: '第一次对话', link: '/quick_start/helloworld.md' },
                 { text: 'Q&A', link: '/quick_start/q_a.md' }
             ]
@@ -212,6 +214,8 @@ export default defineConfig({
                     { text: '准备工作', link: '/quick_start/preparation.md' },
                     { text: '环境初始化', link: '/quick_start/env_setup.md' },
                     { text: '启动', link: '/quick_start/run.md' },
+                    { text: 'Docker 部署', link: '/quick_start/docker.md' },
+                    { text: '接入 QQ 平台', link: '/quick_start/connect.md' },
                     { text: '第一次对话', link: '/quick_start/helloworld.md' },
                     { text: 'Q&A', link: '/quick_start/q_a.md' }
                 ]

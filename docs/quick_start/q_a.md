@@ -26,7 +26,7 @@ ATRI 要求 **Python >= 3.12**。请先升级 Python，再重新执行 `poetry i
 - 协议端配置的 `access_token` 是否与 `config.yml` 中 `BotConfig.access_token` 一致；
 - 协议端是否已登录并保持连接。
 
-见[启动](./run.md)。新版部分功能依赖 [NapCatQQ](https://napneko.github.io/)，在其它 OneBot 实现下可能出现兼容性问题。
+见[接入 QQ 平台](./connect.md)。新版部分功能依赖 [NapCatQQ](https://napneko.github.io/)，在其它 OneBot 实现下可能出现兼容性问题。
 
 ### 为什么把插件文件直接丢进 `plugins` 目录没有反应？
 

@@ -5,6 +5,10 @@ title: 准备工作
 
 # 准备工作
 
+::: tip
+使用 Docker 部署可以跳过本章的 Python 与 Poetry 准备，直接阅读 [Docker 部署](./docker.md)。
+:::
+
 ::: danger 注意
 开始安装前请确保你有一个灵活的脑子
 :::
